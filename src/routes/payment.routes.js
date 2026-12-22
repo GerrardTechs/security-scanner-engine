@@ -32,6 +32,31 @@ router.post('/create', async (req, res) => {
       return res.status(400).json({ error: 'Laporan ini sudah terbuka / sudah dibayar.' });
     }
 
+    // Cek Admin Bypass sebelum membuat transaksi Midtrans
+    const isAdminEmail =
+      process.env.ADMIN_EMAIL &&
+      customerEmail?.trim().toLowerCase() === process.env.ADMIN_EMAIL.trim().toLowerCase();
+
+    const isAdminKey =
+      process.env.ADMIN_BYPASS_KEY &&
+      customerName?.trim() === process.env.ADMIN_BYPASS_KEY.trim();
+
+    if (isAdminEmail && isAdminKey) {
+      await prisma.scan.update({
+        where: { id: scan.id },
+        data: {
+          isUnlocked: true,
+          paymentStatus: 'PAID',
+        },
+      });
+
+      return res.status(200).json({
+        bypassed: true,
+        isUnlocked: true,
+        message: 'Admin bypass aktif. Laporan langsung dibuka.',
+      });
+    }
+
     // Buat orderId unik (Midtrans maksimal 50 karakter)
     const orderId = `AUDIT-${scan.id.slice(-8)}-${Date.now()}`;
 
@@ -109,11 +134,9 @@ router.post('/webhook', async (req, res) => {
 
     const scan = await prisma.scan.findUnique({ where: { orderId } });
     if (!scan) {
-      // Kembalikan 200 atau 404 agar tidak di-retry terus jika order bukan milik sistem ini
       return res.status(404).json({ error: 'Order tidak ditemukan.' });
     }
 
-    // Tentukan status pembayaran berdasarkan dokumentasi Midtrans
     const isPaid =
       (transactionStatus === 'capture' && fraudStatus === 'accept') ||
       transactionStatus === 'settlement';
@@ -141,7 +164,6 @@ router.post('/webhook', async (req, res) => {
       });
     }
 
-    // Midtrans mewajibkan respons 200 OK agar berhenti mengirim retry notifikasi
     return res.status(200).json({ status: 'OK' });
   } catch (err) {
     console.error('Webhook Midtrans error:', err);
