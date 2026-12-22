@@ -29,7 +29,11 @@ router.post('/create', async (req, res) => {
     }
 
     if (scan.isUnlocked) {
-      return res.status(400).json({ error: 'Laporan ini sudah terbuka / sudah dibayar.' });
+      return res.status(200).json({
+        bypassed: true,
+        isUnlocked: true,
+        message: 'Laporan sudah terbuka.',
+      });
     }
 
     // Cek Admin Bypass sebelum membuat transaksi Midtrans
