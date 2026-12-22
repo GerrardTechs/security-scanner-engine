@@ -1,0 +1,59 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum ScanStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  BLOCKED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+  EXPIRED
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  password  String
+  createdAt DateTime @default(now())
+  scans     Scan[]
+}
+
+model Scan {
+  id           String        @id @default(cuid())
+  userId       String?
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  targetUrl    String
+  hostname     String
+  status       ScanStatus    @default(PENDING)
+  overallScore Int?
+  grade        String?       // A, B, C, D, F
+
+  // Menyimpan detail hasil JSON dari masing-masing modul scanner
+  results      Json?
+  errorMessage String?
+
+  // Kontrol monetisasi SaaS (Pay-Per-Audit)
+  isUnlocked    Boolean       @default(false)
+  paymentStatus PaymentStatus @default(UNPAID)
+  orderId       String?       @unique // Untuk referensi Midtrans/Xendit
+
+  requesterIp  String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([hostname])
+  @@index([createdAt])
+}
