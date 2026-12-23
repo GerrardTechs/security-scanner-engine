@@ -48,7 +48,7 @@ function drawGradeBadge(doc, grade, x, y, size = 36, fontSize = 18) {
 }
 
 /**
- * Menggambar Horizontal Progress Bar (seperti pada bagian High Risk Assets referensi)
+ * Menggambar Horizontal Progress Bar
  */
 function drawHorizontalBar(doc, label, valuePercent, x, y, width = 180) {
   const clamped = Math.max(0, Math.min(100, valuePercent));
@@ -68,10 +68,10 @@ function drawHorizontalBar(doc, label, valuePercent, x, y, width = 180) {
 }
 
 /**
- * Menggambar Vertical Bar Chart sederhana perbandingan skor modul
+ * Menggambar Vertical Bar Chart perbandingan skor modul (adaptif 4 atau 5 modul)
  */
-function drawModuleBarChart(doc, modules, x, y, chartWidth = 220, chartHeight = 85) {
-  const barWidth = 34;
+function drawModuleBarChart(doc, modules, x, y, chartWidth = 260, chartHeight = 88) {
+  const barWidth = modules.length >= 5 ? 30 : 34;
   const gap = (chartWidth - barWidth * modules.length) / (modules.length + 1);
   const baselineY = y + chartHeight;
 
@@ -89,8 +89,8 @@ function drawModuleBarChart(doc, modules, x, y, chartWidth = 220, chartHeight = 
       width: barWidth,
       align: 'center',
     });
-    doc.fillColor('#64748B').font('Helvetica').fontSize(7.5).text(mod.shortLabel, bx - 6, baselineY + 4, {
-      width: barWidth + 12,
+    doc.fillColor('#64748B').font('Helvetica').fontSize(7.2).text(mod.shortLabel, bx - 7, baselineY + 4, {
+      width: barWidth + 14,
       align: 'center',
     });
   });
@@ -128,7 +128,7 @@ export function generateScanReportPdf(scan) {
         bufferPages: true,
         info: {
           Title: `Security Audit Report - ${scan.hostname || scan.targetUrl}`,
-          Author: 'SafeHealthCheck Security',
+          Author: 'SafeScan Security',
         },
       });
 
@@ -171,6 +171,18 @@ export function generateScanReportPdf(scan) {
           findings: results.exposedFiles?.findings || [],
           desc: 'Memeriksa apakah file sensitif seperti .env atau .git/config dapat diakses publik tanpa autentikasi.',
         },
+        ...(results.webHygiene
+          ? [
+              {
+                key: 'webHygiene',
+                label: 'Web Hygiene & Passive Audit',
+                shortLabel: 'Hygiene',
+                score: results.webHygiene?.score ?? 0,
+                findings: results.webHygiene?.findings || [],
+                desc: 'Memeriksa CORS, keamanan cookie, kebocoran info/secret di HTML, mixed content, SRI, dan indikator CSRF.',
+              },
+            ]
+          : []),
       ];
 
       const allFindings = [];
@@ -178,7 +190,9 @@ export function generateScanReportPdf(scan) {
         m.findings.forEach((f) => allFindings.push({ ...f, moduleName: m.shortLabel }));
       });
 
-      const criticalHighCount = allFindings.filter((f) => ['critical', 'high'].includes((f.severity || '').toLowerCase())).length;
+      const criticalHighCount = allFindings.filter((f) =>
+        ['critical', 'high'].includes((f.severity || '').toLowerCase())
+      ).length;
       const mediumCount = allFindings.filter((f) => (f.severity || '').toLowerCase() === 'medium').length;
       const lowInfoCount = allFindings.length - criticalHighCount - mediumCount;
 
@@ -190,9 +204,8 @@ export function generateScanReportPdf(scan) {
       });
 
       // =========================================================
-      // HALAMAN 1: EXECUTIVE SUMMARY (Gaya UniDOC Threat Assessment)
+      // HALAMAN 1: EXECUTIVE SUMMARY
       // =========================================================
-      // Brand Wordmark
       doc
         .fillColor('#DC2626')
         .font('Helvetica-Bold')
@@ -202,11 +215,7 @@ export function generateScanReportPdf(scan) {
         .font('Helvetica')
         .text('Scan');
 
-      doc
-        .fillColor('#0F172A')
-        .font('Helvetica-Bold')
-        .fontSize(17)
-        .text('Security Assessment Report', 45, 78);
+      doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(17).text('Security Assessment Report', 45, 78);
 
       doc
         .fillColor('#475569')
@@ -229,7 +238,6 @@ export function generateScanReportPdf(scan) {
         .font('Helvetica')
         .text(' / 100');
 
-      // Banner Status di bawah skor
       const bannerColor = GRADE_COLORS[overallGrade] || '#DC2626';
       doc.roundedRect(45, 228, 175, 24, 3).fill(bannerColor);
       doc
@@ -240,10 +248,10 @@ export function generateScanReportPdf(scan) {
 
       // Bar Chart Skor Modul di sisi kanan Halaman 1
       doc.fillColor('#334155').font('Helvetica-Bold').fontSize(10).text('Score Breakdown by Module', 290, 150);
-      drawModuleBarChart(doc, modules, 285, 165, 260, 88);
+      drawModuleBarChart(doc, modules, 285, 165, 265, 88);
 
-      // Summary Strip (ala UniDOC Network Visibility)
-      const stripY = 290;
+      // Summary Strip
+      const stripY = 286;
       doc.rect(45, stripY, 505, 20).fill('#E2E8F0');
       doc.rect(45, stripY + 20, 505, 26).strokeColor('#CBD5E1').lineWidth(0.8).stroke();
 
@@ -256,55 +264,56 @@ export function generateScanReportPdf(scan) {
       const colW = 505 / cols.length;
       cols.forEach((c, idx) => {
         const cx = 45 + idx * colW;
-        doc.fillColor('#334155').font('Helvetica-Bold').fontSize(7.5).text(c.label, cx, stripY + 6, { width: colW, align: 'center' });
-        doc.fillColor(c.color).font('Helvetica-Bold').fontSize(11).text(c.val, cx, stripY + 27, { width: colW, align: 'center' });
+        doc
+          .fillColor('#334155')
+          .font('Helvetica-Bold')
+          .fontSize(7.5)
+          .text(c.label, cx, stripY + 6, { width: colW, align: 'center' });
+        doc
+          .fillColor(c.color)
+          .font('Helvetica-Bold')
+          .fontSize(11)
+          .text(c.val, cx, stripY + 27, { width: colW, align: 'center' });
       });
 
       // Daftar Modul + Mini Grade Badges
-      let currentY = 365;
+      let currentY = 354;
       doc.fillColor('#64748B').font('Helvetica-Bold').fontSize(9.5).text('SECURITY MODULES OVERVIEW', 45, currentY);
-      currentY += 18;
+      currentY += 16;
 
+      const rowStep = modules.length >= 5 ? 45 : 50;
       modules.forEach((mod) => {
         const modGrade = scoreToGrade(mod.score);
-        drawGradeBadge(doc, modGrade, 45, currentY, 34, 17);
+        drawGradeBadge(doc, modGrade, 45, currentY, 32, 16);
 
-        doc
-          .fillColor('#0F172A')
-          .font('Helvetica-Bold')
-          .fontSize(11)
-          .text(mod.label, 90, currentY + 2);
+        doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.5).text(mod.label, 88, currentY + 1);
         doc
           .fillColor('#64748B')
           .font('Helvetica')
-          .fontSize(9)
-          .text(`${mod.score}/100  •  ${mod.findings.length} temuan`, 90, currentY + 17);
+          .fontSize(8.5)
+          .text(`${mod.score}/100  •  ${mod.findings.length} temuan`, 88, currentY + 16);
 
-        drawHorizontalBar(doc, 'Health Index', mod.score, 320, currentY + 4, 190);
-        currentY += 50;
+        drawHorizontalBar(doc, 'Health Index', mod.score, 320, currentY + 3, 190);
+        currentY += rowStep;
       });
 
-      // Deskripsi singkat tiap modul di bawah
-      currentY += 10;
-      doc.roundedRect(45, currentY, 505, 52, 5).fillAndStroke('#F8FAFC', '#E2E8F0');
-      doc
-        .fillColor('#334155')
-        .font('Helvetica-Bold')
-        .fontSize(9)
-        .text('Ringkasan Eksekutif', 58, currentY + 10);
+      // Ringkasan Eksekutif di bawah
+      currentY += 8;
+      doc.roundedRect(45, currentY, 505, 58, 5).fillAndStroke('#F8FAFC', '#E2E8F0');
+      doc.fillColor('#334155').font('Helvetica-Bold').fontSize(9).text('Ringkasan Eksekutif', 58, currentY + 10);
       doc
         .fillColor('#475569')
         .font('Helvetica')
-        .fontSize(8.5)
+        .fontSize(8.2)
         .text(
-          `Pemindaian konfigurasi pasif terhadap ${scan.hostname} menemukan ${allFindings.length} item yang perlu ditinjau (${criticalHighCount} prioritas tinggi/kritis). Rincian teknis beserta langkah mitigasi disajikan pada halaman berikutnya.`,
+          `Pemindaian konfigurasi pasif terhadap ${scan.hostname || scan.targetUrl} menemukan ${allFindings.length} item yang perlu ditinjau (${criticalHighCount} prioritas tinggi/kritis). Untuk celah lanjutan seperti SQL Injection, IDOR, dan Business Logic, disarankan pengujian penetrasi (pentest) manual.`,
           58,
           currentY + 24,
           { width: 478 }
         );
 
       // =========================================================
-      // HALAMAN 2: TABEL TEMUAN DENGAN STATUS DOTS (Gaya Smart Alert Summary)
+      // HALAMAN 2: TABEL TEMUAN DENGAN STATUS DOTS
       // =========================================================
       doc.addPage();
 
@@ -320,7 +329,6 @@ export function generateScanReportPdf(scan) {
       doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(14).text('Findings Summary & Remediation', 45, 68);
       doc.moveTo(45, 88).lineTo(550, 88).strokeColor('#E2E8F0').lineWidth(1).stroke();
 
-      // Header Tabel
       let ty = 102;
       doc.rect(45, ty, 505, 22).fill('#F1F5F9');
       doc.fillColor('#334155').font('Helvetica-Bold').fontSize(8.5);
@@ -342,27 +350,29 @@ export function generateScanReportPdf(scan) {
           const sev = (f.severity || 'info').toLowerCase();
           const dotColor = SEVERITY_COLORS[sev] || '#3B82F6';
           const recText = f.recommendation || 'Tinjau konfigurasi server.';
+          const evidenceText = f.evidence || f.path ? `${f.evidence || f.path}`.replace(/\s+/g, ' ').slice(0, 65) : '';
 
           const titleH = doc.heightOfString(f.title, { width: 220, fontSize: 8.5 });
+          const evH = evidenceText ? doc.heightOfString(evidenceText, { width: 220, fontSize: 7 }) + 4 : 0;
           const recH = doc.heightOfString(recText, { width: 112, fontSize: 7.5 });
-          const rowH = Math.max(28, Math.max(titleH, recH) + 12);
+          const rowH = Math.max(30, Math.max(titleH + evH, recH) + 12);
 
           if (ty + rowH > doc.page.height - 70) {
             doc.addPage();
             ty = 55;
           }
 
-          // Judul temuan
+          // Judul temuan + bukti singkat
           doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(8.5).text(f.title, 55, ty + 4, { width: 220 });
-          if (f.evidence || f.path) {
+          if (evidenceText) {
             doc
               .fillColor('#64748B')
               .font('Courier')
               .fontSize(7)
-              .text(`${f.evidence || f.path}`.slice(0, 60), 55, ty + 4 + titleH + 2, { width: 220 });
+              .text(evidenceText, 55, ty + 4 + titleH + 2, { width: 220 });
           }
 
-          // Indikator Titik Warna (Status Dot ala UniDOC)
+          // Indikator Titik Warna
           doc.circle(317, ty + 10, 5).fill(dotColor);
           doc.fillColor('#334155').font('Helvetica').fontSize(7).text(sev.toUpperCase(), 285, ty + 18, {
             width: 65,
