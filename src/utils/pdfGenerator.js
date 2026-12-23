@@ -33,8 +33,74 @@ function scoreToLabel(score = 0) {
 }
 
 /**
- * Menggambar kotak badge nilai A-F (rounded square)
+ * Penjelasan bahasa awam mengapa temuan ini berbahaya bagi bisnis/pengguna
  */
+function getRiskReason(finding) {
+  if (finding.risk) return finding.risk;
+
+  const text = `${finding.type || ''} ${finding.title || ''}`.toLowerCase();
+
+  if (text.includes('hsts') || text.includes('strict-transport')) {
+    return 'Pengunjung bisa dialihkan ke koneksi HTTP tidak terenkripsi sehingga data login atau formulir rawan disadap di Wi-Fi publik.';
+  }
+  if (text.includes('csp') || text.includes('content-security-policy')) {
+    return 'Website lebih rentan disusupi skrip asing (iklan judi, pop-up penipuan, atau pencuri data form) jika ada celah XSS.';
+  }
+  if (text.includes('x-frame') || text.includes('clickjack')) {
+    return 'Halaman website bisa diselipkan di dalam situs penipu (Clickjacking) untuk menipu pengunjung agar mengklik tombol palsu.';
+  }
+  if (text.includes('nosniff') || text.includes('content-type-options')) {
+    return 'Browser bisa keliru mengeksekusi file gambar/dokumen sebagai kode skrip berbahaya di perangkat pengunjung.';
+  }
+  if (text.includes('referrer')) {
+    return 'Alamat halaman internal atau parameter sensitif bisa ikut terbaca oleh situs luar saat pengunjung mengklik tautan keluar.';
+  }
+  if (text.includes('permissions-policy')) {
+    return 'Akses fitur sensitif browser (kamera, mikrofon, lokasi) tidak dibatasi secara tegas terhadap skrip pihak ketiga.';
+  }
+  if (text.includes('spf')) {
+    return 'Penipu bisa mengirim email phishing mengatasnamakan domain Anda, dan email resmi bisnis lebih mudah masuk folder Spam.';
+  }
+  if (text.includes('dmarc')) {
+    return 'Email palsu yang mencatut domain Anda tidak akan otomatis ditolak atau dikarantina oleh Gmail/Outlook penerima.';
+  }
+  if (text.includes('ssl') || text.includes('tls') || text.includes('cert')) {
+    return 'Browser bisa memunculkan peringatan merah "Situs Tidak Aman" yang menurunkan kepercayaan pelanggan serta membuat trafik rentan disadap.';
+  }
+  if (text.includes('robots.txt')) {
+    return 'Daftar folder di robots.txt dapat dibaca publik dan kerap dimanfaatkan penyerang untuk memetakan halaman admin atau direktori sensitif.';
+  }
+  if (text.includes('env') || text.includes('git') || text.includes('exposed') || text.includes('backup')) {
+    return 'File rahasia server (password database, API key, atau kode sumber) berisiko diunduh bebas dan dipakai untuk mengambil alih sistem.';
+  }
+  if (text.includes('cors')) {
+    return 'Situs lain milik penyerang berpotensi membaca data sensitif atau mengambil alih sesi pengguna yang sedang login di website Anda.';
+  }
+  if (text.includes('cookie')) {
+    return 'Cookie sesi login lebih mudah dicuri melalui serangan skrip (XSS), CSRF, atau penyadapan jaringan tidak terenkripsi.';
+  }
+  if (text.includes('hardcoded_secret') || text.includes('api key') || text.includes('secret') || text.includes('private key')) {
+    return 'Kunci rahasia yang terekspos di kode publik bisa dicuri untuk mengakses layanan cloud, database, atau menimbulkan lonjakan tagihan.';
+  }
+  if (text.includes('html_sensitive_comment') || text.includes('komentar html')) {
+    return 'Catatan developer yang tertinggal di HTML dapat dibaca siapa saja dan memberi petunjuk tentang celah atau struktur internal sistem.';
+  }
+  if (text.includes('csrf')) {
+    return 'Pengguna yang sedang login berpotensi dipaksa mengirim aksi/formulir tanpa sadar saat membuka tautan jebakan di tab lain.';
+  }
+  if (text.includes('x-powered-by') || text.includes('server') || text.includes('generator') || text.includes('disclosure')) {
+    return 'Membocorkan versi teknologi server/CMS memudahkan penyerang mencocokkannya dengan daftar celah keamanan (CVE) yang sudah diketahui.';
+  }
+  if (text.includes('mixed content') || text.includes('mixed_content') || text.includes('insecure_form')) {
+    return 'Data atau aset tetap dikirim lewat jalur HTTP tanpa enkripsi sehingga bisa diintip atau dimodifikasi di tengah jalan.';
+  }
+  if (text.includes('sri') || text.includes('subresource')) {
+    return 'Jika server CDN pihak ketiga diretas, skrip berbahaya dapat ikut berjalan otomatis di website Anda tanpa verifikasi integritas.';
+  }
+
+  return 'Celah konfigurasi ini memperluas permukaan serangan dan dapat dimanfaatkan pihak tidak bertanggung jawab jika dibiarkan.';
+}
+
 function drawGradeBadge(doc, grade, x, y, size = 36, fontSize = 18) {
   const color = GRADE_COLORS[grade] || '#64748B';
   doc.save();
@@ -47,9 +113,6 @@ function drawGradeBadge(doc, grade, x, y, size = 36, fontSize = 18) {
   doc.restore();
 }
 
-/**
- * Menggambar Horizontal Progress Bar
- */
 function drawHorizontalBar(doc, label, valuePercent, x, y, width = 180) {
   const clamped = Math.max(0, Math.min(100, valuePercent));
   const color = clamped >= 80 ? '#22C55E' : clamped >= 50 ? '#EAB308' : '#DC2626';
@@ -67,15 +130,11 @@ function drawHorizontalBar(doc, label, valuePercent, x, y, width = 180) {
     .text(`${clamped}%`, x + width + 8, barY + 1);
 }
 
-/**
- * Menggambar Vertical Bar Chart perbandingan skor modul (adaptif 4 atau 5 modul)
- */
 function drawModuleBarChart(doc, modules, x, y, chartWidth = 260, chartHeight = 88) {
   const barWidth = modules.length >= 5 ? 30 : 34;
   const gap = (chartWidth - barWidth * modules.length) / (modules.length + 1);
   const baselineY = y + chartHeight;
 
-  // Garis sumbu dasar
   doc.moveTo(x, baselineY).lineTo(x + chartWidth, baselineY).strokeColor('#CBD5E1').lineWidth(1).stroke();
 
   modules.forEach((mod, i) => {
@@ -96,9 +155,16 @@ function drawModuleBarChart(doc, modules, x, y, chartWidth = 260, chartHeight = 
   });
 }
 
-/**
- * Menggambar footer konsisten + nomor halaman
- */
+function drawTableHeader(doc, y) {
+  doc.rect(45, y, 505, 22).fill('#F1F5F9');
+  doc.fillColor('#334155').font('Helvetica-Bold').fontSize(8.5);
+  doc.text('Finding, Evidence & Risk Impact', 52, y + 7, { width: 223 });
+  doc.text('Severity', 280, y + 7, { width: 65, align: 'center' });
+  doc.text('Module', 350, y + 7, { width: 65, align: 'center' });
+  doc.text('Action', 422, y + 7, { width: 123 });
+  return y + 28;
+}
+
 function drawFooter(doc, hostname, pageNum, totalPages) {
   const footerY = doc.page.height - 42;
   doc.moveTo(45, footerY - 8).lineTo(550, footerY - 8).strokeColor('#CBD5E1').lineWidth(0.7).stroke();
@@ -145,7 +211,6 @@ export function generateScanReportPdf(scan) {
           shortLabel: 'Headers',
           score: results.headers?.score ?? 0,
           findings: results.headers?.findings || [],
-          desc: 'Header keamanan melindungi browser pengguna dari serangan XSS, clickjacking, dan downgrade HTTPS.',
         },
         {
           key: 'ssl',
@@ -153,7 +218,6 @@ export function generateScanReportPdf(scan) {
           shortLabel: 'SSL/TLS',
           score: results.ssl?.score ?? 0,
           findings: results.ssl?.findings || [],
-          desc: 'Memastikan enkripsi trafik berjalan dengan sertifikat valid, masa aktif aman, dan protokol TLS modern.',
         },
         {
           key: 'dns',
@@ -161,7 +225,6 @@ export function generateScanReportPdf(scan) {
           shortLabel: 'DNS',
           score: results.dns?.score ?? 0,
           findings: results.dns?.findings || [],
-          desc: 'Mencegah pihak tidak bertanggung jawab memalsukan email (spoofing/phishing) atas nama domain Anda.',
         },
         {
           key: 'exposedFiles',
@@ -169,7 +232,6 @@ export function generateScanReportPdf(scan) {
           shortLabel: 'Files',
           score: results.exposedFiles?.score ?? 0,
           findings: results.exposedFiles?.findings || [],
-          desc: 'Memeriksa apakah file sensitif seperti .env atau .git/config dapat diakses publik tanpa autentikasi.',
         },
         ...(results.webHygiene
           ? [
@@ -179,7 +241,6 @@ export function generateScanReportPdf(scan) {
                 shortLabel: 'Hygiene',
                 score: results.webHygiene?.score ?? 0,
                 findings: results.webHygiene?.findings || [],
-                desc: 'Memeriksa CORS, keamanan cookie, kebocoran info/secret di HTML, mixed content, SRI, dan indikator CSRF.',
               },
             ]
           : []),
@@ -224,7 +285,6 @@ export function generateScanReportPdf(scan) {
         .text(`Report generated: ${formattedDate}`, 45, 102)
         .text(`Target Domain: ${scan.targetUrl}`, 45, 116);
 
-      // Score Card Besar
       doc.fillColor('#334155').font('Helvetica-Bold').fontSize(10).text('Your security score is', 45, 150);
       drawGradeBadge(doc, overallGrade, 45, 168, 48, 26);
 
@@ -246,11 +306,9 @@ export function generateScanReportPdf(scan) {
         .fontSize(10)
         .text(scoreToLabel(overallScore), 45, 235, { width: 175, align: 'center' });
 
-      // Bar Chart Skor Modul di sisi kanan Halaman 1
       doc.fillColor('#334155').font('Helvetica-Bold').fontSize(10).text('Score Breakdown by Module', 290, 150);
       drawModuleBarChart(doc, modules, 285, 165, 265, 88);
 
-      // Summary Strip
       const stripY = 286;
       doc.rect(45, stripY, 505, 20).fill('#E2E8F0');
       doc.rect(45, stripY + 20, 505, 26).strokeColor('#CBD5E1').lineWidth(0.8).stroke();
@@ -276,7 +334,6 @@ export function generateScanReportPdf(scan) {
           .text(c.val, cx, stripY + 27, { width: colW, align: 'center' });
       });
 
-      // Daftar Modul + Mini Grade Badges
       let currentY = 354;
       doc.fillColor('#64748B').font('Helvetica-Bold').fontSize(9.5).text('SECURITY MODULES OVERVIEW', 45, currentY);
       currentY += 16;
@@ -297,7 +354,6 @@ export function generateScanReportPdf(scan) {
         currentY += rowStep;
       });
 
-      // Ringkasan Eksekutif di bawah
       currentY += 8;
       doc.roundedRect(45, currentY, 505, 58, 5).fillAndStroke('#F8FAFC', '#E2E8F0');
       doc.fillColor('#334155').font('Helvetica-Bold').fontSize(9).text('Ringkasan Eksekutif', 58, currentY + 10);
@@ -313,7 +369,7 @@ export function generateScanReportPdf(scan) {
         );
 
       // =========================================================
-      // HALAMAN 2: TABEL TEMUAN DENGAN STATUS DOTS
+      // HALAMAN 2+: TABEL TEMUAN + ALASAN BAHAYA + REMEDIATION
       // =========================================================
       doc.addPage();
 
@@ -329,88 +385,116 @@ export function generateScanReportPdf(scan) {
       doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(14).text('Findings Summary & Remediation', 45, 68);
       doc.moveTo(45, 88).lineTo(550, 88).strokeColor('#E2E8F0').lineWidth(1).stroke();
 
-      let ty = 102;
-      doc.rect(45, ty, 505, 22).fill('#F1F5F9');
-      doc.fillColor('#334155').font('Helvetica-Bold').fontSize(8.5);
-      doc.text('Finding / Issue', 55, ty + 7, { width: 225 });
-      doc.text('Severity', 285, ty + 7, { width: 65, align: 'center' });
-      doc.text('Module', 355, ty + 7, { width: 70, align: 'center' });
-      doc.text('Action', 430, ty + 7, { width: 110 });
-      ty += 26;
+      let ty = drawTableHeader(doc, 102);
 
       if (allFindings.length === 0) {
         doc
           .fillColor('#16A34A')
           .font('Helvetica-Bold')
           .fontSize(10.5)
-          .text('Semua pemeriksaan dasar aman. Tidak ditemukan celah konfigurasi.', 55, ty + 12);
+          .text('Semua pemeriksaan dasar aman. Tidak ditemukan celah konfigurasi.', 52, ty + 10);
         ty += 35;
       } else {
         allFindings.forEach((f) => {
           const sev = (f.severity || 'info').toLowerCase();
           const dotColor = SEVERITY_COLORS[sev] || '#3B82F6';
           const recText = f.recommendation || 'Tinjau konfigurasi server.';
-          const evidenceText = f.evidence || f.path ? `${f.evidence || f.path}`.replace(/\s+/g, ' ').slice(0, 65) : '';
+          const riskText = getRiskReason(f);
 
-          const titleH = doc.heightOfString(f.title, { width: 220, fontSize: 8.5 });
-          const evH = evidenceText ? doc.heightOfString(evidenceText, { width: 220, fontSize: 7 }) + 4 : 0;
-          const recH = doc.heightOfString(recText, { width: 112, fontSize: 7.5 });
-          const rowH = Math.max(30, Math.max(titleH + evH, recH) + 12);
+          const rawEv = f.evidence || f.path ? `${f.evidence || f.path}`.replace(/\s+/g, ' ').trim() : '';
+          const evidenceText = rawEv.length > 90 ? `${rawEv.slice(0, 87)}...` : rawEv;
 
-          if (ty + rowH > doc.page.height - 70) {
-            doc.addPage();
-            ty = 55;
-          }
+          // Ukur tinggi setiap blok dengan font & fontSize yang tepat
+          doc.font('Helvetica-Bold').fontSize(8.5);
+          const titleH = doc.heightOfString(f.title, { width: 223 });
 
-          // Judul temuan + bukti singkat
-          doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(8.5).text(f.title, 55, ty + 4, { width: 220 });
+          let evH = 0;
           if (evidenceText) {
-            doc
-              .fillColor('#64748B')
-              .font('Courier')
-              .fontSize(7)
-              .text(evidenceText, 55, ty + 4 + titleH + 2, { width: 220 });
+            doc.font('Courier').fontSize(7);
+            evH = doc.heightOfString(evidenceText, { width: 223 });
           }
 
-          // Indikator Titik Warna
-          doc.circle(317, ty + 10, 5).fill(dotColor);
-          doc.fillColor('#334155').font('Helvetica').fontSize(7).text(sev.toUpperCase(), 285, ty + 18, {
+          // Gunakan Helvetica-Bold saat mengukur riskH sebagai batas aman agar tidak pernah meluber
+          doc.font('Helvetica-Bold').fontSize(7.5);
+          const riskH = doc.heightOfString(`Mengapa berbahaya: ${riskText}`, { width: 223 });
+
+          doc.font('Helvetica').fontSize(7.5);
+          const recH = doc.heightOfString(recText, { width: 123 });
+
+          const leftColH = titleH + (evidenceText ? 3 + evH : 0) + 4 + riskH;
+          const rowH = Math.max(36, Math.max(leftColH, recH) + 16);
+
+          if (ty + rowH > doc.page.height - 68) {
+            doc.addPage();
+            ty = drawTableHeader(doc, 48);
+          }
+
+          const topY = ty + 4;
+          let cursorY = topY;
+
+          // 1. Judul temuan
+          doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(8.5).text(f.title, 52, cursorY, { width: 223 });
+          cursorY += titleH;
+
+          // 2. Evidence singkat
+          if (evidenceText) {
+            cursorY += 3;
+            doc.fillColor('#64748B').font('Courier').fontSize(7).text(evidenceText, 52, cursorY, { width: 223 });
+            cursorY += evH;
+          }
+
+          // 3. Alasan kenapa berbahaya
+          cursorY += 4;
+          doc
+            .fillColor('#B45309')
+            .font('Helvetica-Bold')
+            .fontSize(7.5)
+            .text('Mengapa berbahaya: ', 52, cursorY, { width: 223, continued: true })
+            .fillColor('#78350F')
+            .font('Helvetica')
+            .text(riskText);
+
+          // 4. Severity (Status Dot)
+          doc.circle(312.5, topY + 6, 4.5).fill(dotColor);
+          doc.fillColor('#334155').font('Helvetica').fontSize(7).text(sev.toUpperCase(), 280, topY + 14, {
             width: 65,
             align: 'center',
           });
 
-          // Modul
-          doc.fillColor('#475569').font('Helvetica').fontSize(8).text(f.moduleName, 355, ty + 8, {
-            width: 70,
+          // 5. Modul
+          doc.fillColor('#475569').font('Helvetica').fontSize(8).text(f.moduleName, 350, topY + 4, {
+            width: 65,
             align: 'center',
           });
 
-          // Rekomendasi ringkas
-          doc.fillColor('#334155').font('Helvetica').fontSize(7.5).text(recText, 430, ty + 4, { width: 112 });
+          // 6. Rekomendasi
+          doc.fillColor('#334155').font('Helvetica').fontSize(7.5).text(recText, 422, topY, { width: 123 });
 
-          ty += rowH + 6;
-          doc.moveTo(45, ty).lineTo(550, ty).strokeColor('#F1F5F9').lineWidth(0.8).stroke();
-          ty += 4;
+          ty += rowH;
+          doc.moveTo(45, ty).lineTo(550, ty).strokeColor('#E2E8F0').lineWidth(0.6).stroke();
+          ty += 6;
         });
       }
 
       // Legend di bawah tabel
-      ty += 14;
-      if (ty < doc.page.height - 80) {
-        const legends = [
-          { label: 'Critical / High Threat', color: '#DC2626' },
-          { label: 'Medium Threat', color: '#F59E0B' },
-          { label: 'Low / Info', color: '#22C55E' },
-        ];
-        let lx = 60;
-        legends.forEach((lg) => {
-          doc.circle(lx, ty + 4, 4.5).fill(lg.color);
-          doc.fillColor('#475569').font('Helvetica').fontSize(8).text(`- ${lg.label}`, lx + 9, ty);
-          lx += 155;
-        });
+      ty += 12;
+      if (ty > doc.page.height - 75) {
+        doc.addPage();
+        ty = 55;
       }
 
-      // Tambahkan footer & "Page X of Y" ke seluruh halaman
+      const legends = [
+        { label: 'Critical / High Threat', color: '#DC2626' },
+        { label: 'Medium Threat', color: '#F59E0B' },
+        { label: 'Low / Info', color: '#22C55E' },
+      ];
+      let lx = 60;
+      legends.forEach((lg) => {
+        doc.circle(lx, ty + 4, 4.5).fill(lg.color);
+        doc.fillColor('#475569').font('Helvetica').fontSize(8).text(`- ${lg.label}`, lx + 9, ty);
+        lx += 155;
+      });
+
       const pageRange = doc.bufferedPageRange();
       for (let i = 0; i < pageRange.count; i++) {
         doc.switchToPage(pageRange.start + i);
